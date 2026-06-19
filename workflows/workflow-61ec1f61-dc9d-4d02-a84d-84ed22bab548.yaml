@@ -1,0 +1,119 @@
+id: 61ec1f61-dc9d-4d02-a84d-84ed22bab548
+name: '@bitgnome/setup-tailscale'
+description: >-
+  Install Tailscale on hosts of an existing @swamp/ssh fleet and join them to the
+  tailnet using an auth key resolved from a vault. Idempotent — once joined,
+  tailscaled reconnects on every boot; re-run after rebuilding a host. The auth
+  key is read via vault.get and forwarded over the SSH env (AcceptEnv TS_AUTHKEY)
+  so it never lands in argv or swamp's persisted run data.
+
+  Requires (in the consuming repo):
+    - an @swamp/ssh model instance whose name you pass as `sshModel`, and
+    - a vault named `tailscale-secrets` holding the key `TS_AUTHKEY`.
+tags: {}
+version: 1
+inputs:
+  properties:
+    sshModel:
+      type: string
+      description: Name of the @swamp/ssh model instance whose hosts to enroll.
+    hostname:
+      type: string
+      description: Name the node registers as in the tailnet.
+    hosts:
+      type: string
+      description: '@swamp/ssh host selector (e.g. "all", "tag:prod", a name list).'
+      default: all
+    enableSsh:
+      type: boolean
+      description: Enable Tailscale SSH (lets you `ssh` to the node over the tailnet).
+      default: false
+  required:
+    - sshModel
+    - hostname
+jobs:
+  - name: join
+    description: Enroll the fleet's hosts into the tailnet over SSH.
+    weight: 0
+    dependsOn: []
+    steps:
+      - name: check-ssh
+        description: Verify SSH connectivity to the hosts before enrolling.
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.sshModel }}
+          methodName: check
+          inputs:
+            hosts: ${{ inputs.hosts }}
+        dependsOn: []
+        weight: 0
+        allowFailure: false
+      - name: enable-acceptenv
+        description: >-
+          Tell each host's sshd to AcceptEnv TS_AUTHKEY so the next step can
+          forward the auth key via SSH env (keeps the secret out of argv and
+          swamp logs).
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.sshModel }}
+          methodName: script
+          inputs:
+            hosts: ${{ inputs.hosts }}
+            interpreter: bash
+            sudo: true
+            timeoutSec: 120
+            script: |
+              set -euo pipefail
+              echo 'AcceptEnv TS_AUTHKEY' > /etc/ssh/sshd_config.d/10-swamp-acceptenv.conf
+              systemctl reload ssh 2>/dev/null || systemctl reload sshd
+              echo ">> sshd now accepts TS_AUTHKEY"
+        dependsOn:
+          - step: check-ssh
+            condition:
+              type: succeeded
+        weight: 0
+        allowFailure: false
+      - name: tailscale-up
+        description: Install Tailscale (if needed) and bring each host up on the tailnet.
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.sshModel }}
+          methodName: script
+          inputs:
+            hosts: ${{ inputs.hosts }}
+            interpreter: bash
+            # Run as the login user (NOT sudo:true) so the TS_AUTHKEY env var
+            # survives; sudo is applied per-command below. (sudo:true strips env.)
+            sudo: false
+            timeoutSec: 300
+            env:
+              # Resolved per-step at runtime; persisted only as this expression.
+              # Convention: vault `tailscale-secrets`, key `TS_AUTHKEY`.
+              TS_AUTHKEY: ${{ vault.get(tailscale-secrets, TS_AUTHKEY) }}
+            script: |
+              set -euo pipefail
+              export DEBIAN_FRONTEND=noninteractive
+
+              TS_HOSTNAME="${{ inputs.hostname }}"
+              EXTRA=""
+              [ "${{ inputs.enableSsh }}" = "true" ] && EXTRA="--ssh"
+
+              command -v curl >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq curl; }
+
+              if ! command -v tailscale >/dev/null 2>&1; then
+                echo ">> Installing Tailscale"
+                curl -fsSL https://tailscale.com/install.sh | sudo sh
+              fi
+
+              echo ">> tailscale up (hostname=${TS_HOSTNAME}${EXTRA:+, ${EXTRA}})"
+              sudo tailscale up --authkey="${TS_AUTHKEY}" --hostname="${TS_HOSTNAME}" ${EXTRA}
+
+              echo ">> Joined as:"
+              sudo tailscale ip -4
+              sudo tailscale status | head -5
+        dependsOn:
+          - step: enable-acceptenv
+            condition:
+              type: succeeded
+        weight: 0
+        allowFailure: false

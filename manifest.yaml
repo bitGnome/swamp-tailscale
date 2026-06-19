@@ -1,0 +1,23 @@
+manifestVersion: 1
+name: '@bitgnome/tailscale'
+version: 2026.06.19.1
+description: >-
+  Tailscale for swamp: a `setup-tailscale` workflow that installs Tailscale and
+  joins hosts of an @swamp/ssh fleet to the tailnet (auth key via vault + SSH
+  env), plus a `net` model that syncs `tailscale status --json` into one resource
+  per machine so downstream models and workflows can look up nodes by name.
+repository: 'https://github.com/bitGnome/swamp-tailscale'
+models:
+  - tailscale_net.ts
+workflows:
+  - workflow-61ec1f61-dc9d-4d02-a84d-84ed22bab548.yaml
+additionalFiles:
+  - README.md
+  - LICENSE.txt
+labels:
+  - tailscale
+  - networking
+  - vpn
+  - inventory
+dependencies:
+  - '@swamp/ssh'
