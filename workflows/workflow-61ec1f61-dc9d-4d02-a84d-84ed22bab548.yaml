@@ -44,7 +44,7 @@ jobs:
           modelIdOrName: ${{ inputs.sshModel }}
           methodName: check
           inputs:
-            hosts: ${{ inputs.hosts }}
+            hosts: '${{ has(inputs.hosts) ? inputs.hosts : "all" }}'
         dependsOn: []
         weight: 0
         allowFailure: false
@@ -58,7 +58,7 @@ jobs:
           modelIdOrName: ${{ inputs.sshModel }}
           methodName: script
           inputs:
-            hosts: ${{ inputs.hosts }}
+            hosts: '${{ has(inputs.hosts) ? inputs.hosts : "all" }}'
             interpreter: bash
             sudo: true
             timeoutSec: 120
@@ -80,7 +80,7 @@ jobs:
           modelIdOrName: ${{ inputs.sshModel }}
           methodName: script
           inputs:
-            hosts: ${{ inputs.hosts }}
+            hosts: '${{ has(inputs.hosts) ? inputs.hosts : "all" }}'
             interpreter: bash
             # Run as the login user (NOT sudo:true) so the TS_AUTHKEY env var
             # survives; sudo is applied per-command below. (sudo:true strips env.)

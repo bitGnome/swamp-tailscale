@@ -79,9 +79,8 @@ data.latest("tailnet", "fastapi").attributes.tailscaleIp
 
 `sync` parses JSON only — it does not run `tailscale` itself. Feed it the output
 of `tailscale status --json` from a host already on the tailnet (your laptop, or
-a fleet host over `@swamp/ssh`). Installing and joining nodes is out of scope;
-use a workflow built on [`@swamp/ssh`](https://github.com/swamp-club/swamp-extensions)
-for that.
+a fleet host over `@swamp/ssh`). To install Tailscale and join nodes, use the
+bundled `setup-tailscale` workflow above.
 
 ## Credits
 

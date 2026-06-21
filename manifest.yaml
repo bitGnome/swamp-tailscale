@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: '@bitgnome/tailscale'
-version: 2026.06.19.1
+version: 2026.06.21.1
 description: >-
   Tailscale for swamp: a `setup-tailscale` workflow that installs Tailscale and
   joins hosts of an @swamp/ssh fleet to the tailnet (auth key via vault + SSH
